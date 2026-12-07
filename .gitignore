@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 .env
 deploy/vm_ssh_key.pub
+PREMIUM_API_KEY.txt
