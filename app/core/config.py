@@ -1,6 +1,7 @@
 """Central configuration, read from environment variables (see .env.example)."""
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,7 +12,10 @@ class Settings(BaseSettings):
     instance_name: str = "local"
 
     # Public base URL used to build short links, e.g. https://sho.rt
-    base_url: str = "http://localhost:8080"
+    # On Render, RENDER_EXTERNAL_URL is set automatically to the service's public URL.
+    base_url: str = Field(
+        "http://localhost:8080", validation_alias=AliasChoices("BASE_URL", "RENDER_EXTERNAL_URL")
+    )
 
     database_url: str = "postgresql://postgres:postgres@localhost:5432/urlshortener"
     db_pool_min: int = 1
