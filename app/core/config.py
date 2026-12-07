@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     zookeeper_root: str = "/url-shortener/worker-ids"
     static_worker_id: int | None = None
 
+    # Optional: on start, make sure a premium user with this API key exists. For hosts
+    # without a shell (e.g. Render free) where create_user cannot be run.
+    premium_api_key: str | None = None
+
     short_code_length: int = 7
     max_collision_retries: int = 5
     max_url_length: int = 2048

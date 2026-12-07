@@ -55,6 +55,8 @@ async def lifespan(app: FastAPI):
     app.state.generator = generator
     app.state.urls = UrlRepository(pool)
     app.state.users = UserRepository(pool)
+    if settings.premium_api_key:
+        await app.state.users.ensure("premium", settings.premium_api_key, is_premium=True)
     app.state.service = ShortenerService(settings, generator, app.state.urls, cache)
     log.info("shortener ready, worker id %s", generator.worker_id)
     try:

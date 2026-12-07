@@ -110,6 +110,16 @@ class UserRepository:
         )
         return User(row["id"], row["name"], row["is_premium"]) if row else None
 
+    async def ensure(self, name: str, api_key: str, is_premium: bool) -> None:
+        """Create the user for this key if it does not exist yet (safe to call on every start)."""
+        await self._pool.execute(
+            """
+            INSERT INTO users (name, api_key_hash, is_premium) VALUES ($1, $2, $3)
+            ON CONFLICT (api_key_hash) DO NOTHING
+            """,
+            name, hash_api_key(api_key), is_premium,
+        )
+
     async def create(self, name: str, api_key: str, is_premium: bool) -> User:
         row = await self._pool.fetchrow(
             """
