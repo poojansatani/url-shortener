@@ -6,6 +6,9 @@ services, Snowflake IDs whose worker IDs are leased from **ZooKeeper**, **Postgr
 for storage, **Redis** for caching and click counting, and a **cron** worker for expiry
 cleanup.
 
+**Live demo:** https://shortly-14ev.onrender.com (free tier: the first request after
+15 idle minutes takes about a minute while the service wakes up).
+
 Full design write-up: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 
 ```
