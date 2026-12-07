@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # Optional: on start, make sure a premium user with this API key exists. For hosts
     # without a shell (e.g. Render free) where create_user cannot be run.
     premium_api_key: str | None = None
+    # Same, but only the SHA-256 hex of the key, so it can live in a public config file.
+    premium_api_key_sha256: str | None = None
 
     short_code_length: int = 7
     max_collision_retries: int = 5

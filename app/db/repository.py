@@ -112,12 +112,15 @@ class UserRepository:
 
     async def ensure(self, name: str, api_key: str, is_premium: bool) -> None:
         """Create the user for this key if it does not exist yet (safe to call on every start)."""
+        await self.ensure_hash(name, hash_api_key(api_key), is_premium)
+
+    async def ensure_hash(self, name: str, api_key_hash: str, is_premium: bool) -> None:
         await self._pool.execute(
             """
             INSERT INTO users (name, api_key_hash, is_premium) VALUES ($1, $2, $3)
             ON CONFLICT (api_key_hash) DO NOTHING
             """,
-            name, hash_api_key(api_key), is_premium,
+            name, api_key_hash.strip().lower(), is_premium,
         )
 
     async def create(self, name: str, api_key: str, is_premium: bool) -> User:

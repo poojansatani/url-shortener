@@ -18,6 +18,10 @@ services:
           type: keyvalue
           name: shortly-cache
           property: connectionString
+      # SHA-256 of the premium demo API key. Only the hash is public; the key cannot be
+      # recovered from it. The shortener creates this premium user on start.
+      - key: PREMIUM_API_KEY_SHA256
+        value: 5c3f32ac7397d19af4d8d436da569e5b20631aaa36a97ae66ab01aace722662f
 
   - type: keyvalue
     name: shortly-cache
