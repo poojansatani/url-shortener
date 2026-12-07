@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shortly - URL Shortener</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e4e7ec; --accent:#2f5bea; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:640px; margin:48px auto; padding:0 16px; }
+  h1 { font-size:28px; margin:0 0 4px; }
+  p.lead { color:var(--muted); margin:0 0 24px; }
+  form, .result { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+  label { display:block; font-size:14px; font-weight:600; margin:12px 0 4px; }
+  input, select { width:100%; padding:10px 12px; font:inherit; border:1px solid var(--line); border-radius:8px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  button { margin-top:16px; width:100%; padding:11px; font:inherit; font-weight:600; color:#fff; background:var(--accent); border:0; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .hint { font-size:13px; color:var(--muted); }
+  .result { margin-top:16px; display:none; }
+  .short { display:flex; gap:8px; }
+  .short input { font-weight:600; }
+  .short button { width:auto; margin:0; padding:0 16px; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; font-size:14px; margin:16px 0 0; }
+  dt { color:var(--muted); }
+  dd { margin:0; word-break:break-all; }
+  .error { color:#b42318; margin-top:12px; font-size:14px; }
+  details { margin-top:12px; }
+  summary { cursor:pointer; font-size:14px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shortly</h1>
+  <p class="lead">A distributed URL shortener: Nginx round-robin, Snowflake IDs from ZooKeeper workers, PostgreSQL and Redis.</p>
+
+  <form id="form">
+    <label for="long_url">Long URL</label>
+    <input id="long_url" type="url" required placeholder="https://example.com/a/very/long/link">
+
+    <div class="row">
+      <div>
+        <label for="ttl">Expires</label>
+        <select id="ttl">
+          <option value="">Never</option>
+          <option value="300">In 5 minutes</option>
+          <option value="3600">In 1 hour</option>
+          <option value="86400">In 1 day</option>
+          <option value="604800">In 7 days</option>
+        </select>
+      </div>
+      <div>
+        <label for="redirect">Redirect type</label>
+        <select id="redirect">
+          <option value="302">302 Temporary (tracks clicks)</option>
+          <option value="301">301 Permanent (browser caches)</option>
+        </select>
+      </div>
+    </div>
+
+    <details>
+      <summary>Premium: custom alias</summary>
+      <label for="alias">Custom alias</label>
+      <input id="alias" placeholder="my-link" pattern="[A-Za-z0-9_-]{3,32}">
+      <label for="key">API key</label>
+      <input id="key" type="password" placeholder="sk_...">
+      <div class="hint">Custom aliases need a premium API key.</div>
+    </details>
+
+    <button id="submit" type="submit">Shorten</button>
+    <div id="error" class="error"></div>
+  </form>
+
+  <section id="result" class="result" aria-live="polite">
+    <div class="short">
+      <input id="short" readonly>
+      <button id="copy" type="button">Copy</button>
+    </div>
+    <dl>
+      <dt>Served by</dt><dd id="servedBy"></dd>
+      <dt>Snowflake worker</dt><dd id="worker"></dd>
+      <dt>Redirect</dt><dd id="rtype"></dd>
+      <dt>Expires</dt><dd id="expires"></dd>
+    </dl>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("error").textContent = "";
+    $("submit").disabled = true;
+    const body = {
+      long_url: $("long_url").value.trim(),
+      redirect_type: Number($("redirect").value),
+    };
+    if ($("ttl").value) body.ttl_seconds = Number($("ttl").value);
+    if ($("alias").value.trim()) body.custom_alias = $("alias").value.trim();
+    const headers = { "Content-Type": "application/json" };
+    if ($("key").value.trim()) headers["X-API-Key"] = $("key").value.trim();
+
+    try {
+      const res = await fetch("/shorten", { method: "POST", headers, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const d = data.detail;
+        throw new Error(Array.isArray(d) ? d.map((x) => x.msg).join("; ") : d || `Error ${res.status}`);
+      }
+      $("short").value = data.short_url;
+      $("servedBy").textContent = res.headers.get("X-Served-By") || "-";
+      $("worker").textContent = data.worker_id ?? "-";
+      $("rtype").textContent = data.redirect_type;
+      $("expires").textContent = data.expires_at ? new Date(data.expires_at).toLocaleString() : "Never";
+      $("result").style.display = "block";
+    } catch (err) {
+      $("error").textContent = err.message;
+    } finally {
+      $("submit").disabled = false;
+    }
+  });
+
+  $("copy").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("short").value);
+    $("copy").textContent = "Copied";
+    setTimeout(() => ($("copy").textContent = "Copy"), 1500);
+  });
+</script>
+</body>
+</html>

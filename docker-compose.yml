@@ -1,0 +1,105 @@
+name: url-shortener
+
+# Settings shared by every Python service.
+x-app: &app
+  build: .
+  restart: unless-stopped
+  environment: &app-env
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/urlshortener
+    REDIS_URL: redis://redis:6379/0
+    ZOOKEEPER_HOSTS: zookeeper:2181
+    BASE_URL: ${BASE_URL:-http://localhost:8080}
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    zookeeper: { condition: service_started }
+
+x-shortener-health: &shortener-health
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+  interval: 5s
+  timeout: 3s
+  retries: 20
+
+x-redirector-health: &redirector-health
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+  interval: 5s
+  timeout: 3s
+  retries: 20
+
+services:
+  # ---- Load balancer (round-robin) + frontend ----
+  nginx:
+    build: { context: ., dockerfile: nginx/Dockerfile }
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-8080}:80"]
+    depends_on:
+      shortener-1: { condition: service_healthy }
+      shortener-2: { condition: service_healthy }
+      redirector-1: { condition: service_healthy }
+      redirector-2: { condition: service_healthy }
+
+  # ---- Write path: "encode" servers ----
+  shortener-1:
+    <<: *app
+    command: uvicorn app.shortener.main:app --host 0.0.0.0 --port 8000
+    environment: { <<: *app-env, INSTANCE_NAME: shortener-1 }
+    healthcheck: *shortener-health
+  shortener-2:
+    <<: *app
+    command: uvicorn app.shortener.main:app --host 0.0.0.0 --port 8000
+    environment: { <<: *app-env, INSTANCE_NAME: shortener-2 }
+    healthcheck: *shortener-health
+
+  # ---- Read path: "decode" servers ----
+  redirector-1:
+    <<: *app
+    command: uvicorn app.redirector.main:app --host 0.0.0.0 --port 8000
+    environment: { <<: *app-env, INSTANCE_NAME: redirector-1 }
+    healthcheck: *redirector-health
+  redirector-2:
+    <<: *app
+    command: uvicorn app.redirector.main:app --host 0.0.0.0 --port 8000
+    environment: { <<: *app-env, INSTANCE_NAME: redirector-2 }
+    healthcheck: *redirector-health
+
+  # ---- Cron: expired-link cleanup + click flush ----
+  cleanup:
+    <<: *app
+    command: python -m app.cleanup.jobs
+    environment: { <<: *app-env, INSTANCE_NAME: cleanup }
+
+  # ---- Data stores ----
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: urlshortener
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    command: postgres -c shared_buffers=64MB -c max_connections=100
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d urlshortener"]
+      interval: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # volatile-lru: evict only cache keys (they have a TTL), never the click counters.
+    command: redis-server --maxmemory 64mb --maxmemory-policy volatile-lru --appendonly yes
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 30
+
+  zookeeper:
+    image: zookeeper:3.9
+    restart: unless-stopped
+    environment:
+      JVMFLAGS: -Xmx128m
+      ZOO_4LW_COMMANDS_WHITELIST: ruok,srvr,stat
+
+volumes:
+  pgdata:
+  redisdata:
